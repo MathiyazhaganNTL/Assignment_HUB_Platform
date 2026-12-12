@@ -142,7 +142,7 @@ function SignUpForm({ onDone, switchToSignIn }: { onDone: () => Promise<void>; s
     useForm<z.infer<typeof signUpSchema>>({ resolver: zodResolver(signUpSchema) });
 
   const onSubmit = async (data: z.infer<typeof signUpSchema>) => {
-    const { error } = await supabase.auth.signUp({
+    const { data: signUpData, error } = await supabase.auth.signUp({
       email: data.email,
       password: data.password,
       options: {
@@ -157,6 +157,11 @@ function SignUpForm({ onDone, switchToSignIn }: { onDone: () => Promise<void>; s
       } else {
         toast.error(error.message);
       }
+      return;
+    }
+    if (signUpData?.user && Array.isArray(signUpData.user.identities) && signUpData.user.identities.length === 0) {
+      toast.error("An account with this email already exists. Please sign in.");
+      switchToSignIn();
       return;
     }
     await onDone();

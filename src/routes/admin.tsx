@@ -196,7 +196,7 @@ function StudentsTab() {
   const [filter, setFilter] = useState<Filter>("pending");
   const [search, setSearch] = useState("");
 
-  const { data: profiles, isLoading } = useQuery({
+  const { data: profiles, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ["profiles"],
     queryFn: async (): Promise<Profile[]> => {
       const { data, error } = await supabase
@@ -207,6 +207,22 @@ function StudentsTab() {
       return (data ?? []) as Profile[];
     },
   });
+
+  useEffect(() => {
+    const channel = supabase
+      .channel("admin-profiles-realtime")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "profiles" },
+        () => {
+          qc.invalidateQueries({ queryKey: ["profiles"] });
+        }
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [qc]);
 
   const stats = useMemo(() => {
     const list = profiles ?? [];
@@ -265,9 +281,14 @@ function StudentsTab() {
               </button>
             ))}
           </div>
-          <div className="relative w-full sm:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input placeholder="Search by name or email" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9 h-9" />
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="relative flex-1 sm:w-72">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input placeholder="Search by name or email" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9 h-9" />
+            </div>
+            <Button variant="outline" size="sm" className="h-9 shrink-0" onClick={() => void refetch()} disabled={isFetching}>
+              <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
+            </Button>
           </div>
         </div>
         <div className="overflow-x-auto">
@@ -284,6 +305,8 @@ function StudentsTab() {
             <TableBody>
               {isLoading ? (
                 <TableRow><TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground"><Loader2 className="mr-2 inline h-4 w-4 animate-spin" />Loading…</TableCell></TableRow>
+              ) : isError ? (
+                <TableRow><TableCell colSpan={5} className="py-10 text-center text-sm text-destructive">Failed to load students: {(error as Error)?.message || "Unknown error"}</TableCell></TableRow>
               ) : filtered.length === 0 ? (
                 <TableRow><TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">No students match this filter.</TableCell></TableRow>
               ) : filtered.map((p) => (
